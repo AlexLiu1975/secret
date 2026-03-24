@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>📑 密件管理 - 管理端</title>
+    <style>
+        :root { --primary-red: #d32f2f; --dark-blue: #263238; --kmu-green: #2e7d32; --query-blue: #0288d1; }
+        body { font-family: "Microsoft JhengHei", sans-serif; background: #f5f7f9; padding: 20px; }
+        .container { max-width: 1300px; margin: auto; background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        header { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid var(--primary-red); margin-bottom: 20px; padding-bottom: 10px; }
+        .section-title { font-size: 18px; font-weight: bold; color: var(--dark-blue); margin-bottom: 15px; display: flex; align-items: center; gap: 8px; }
+        .admin-panel { background: #ffffff; padding: 20px; border-radius: 8px; border: 1px solid #ddd; margin-bottom: 20px; }
+        .query-panel { background: #e1f5fe; padding: 20px; border-radius: 8px; border: 1px solid #b3e5fc; margin-bottom: 20px; }
+        .flex-row { display: flex; flex-wrap: wrap; gap: 15px; align-items: flex-end; }
+        .input-box { display: flex; flex-direction: column; gap: 5px; }
+        input, select { padding: 12px; border: 1px solid #ccc; border-radius: 6px; font-size: 18px; font-weight: bold; min-width: 150px; }
+        .label-text { font-size: 15px; font-weight: bold; color: #444; }
+        button { padding: 12px 24px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 16px; transition: 0.2s; }
+        .btn-add { background: var(--primary-red); color: white; }
+        .btn-query { background: var(--query-blue); color: white; }
+        .btn-clear { background: #78909c; color: white; }
+        .btn-status { background: white; border: 1px solid #ccc; padding: 8px 16px; font-size: 14px; }
+        .btn-status.active { background: var(--dark-blue); color: white; border-color: var(--dark-blue); }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; background: white; }
+        th, td { border: 1px solid #eee; padding: 12px; text-align: left; }
+        th { background: var(--dark-blue); color: white; }
+        .status-badge { cursor: pointer; padding: 5px 10px; border-radius: 4px; font-weight: bold; font-size: 13px; transition: 0.3s; }
+        .status-badge:hover { opacity: 0.8; transform: scale(1.05); }
+        .status-wait { background: #fff3e0; color: #ef6c00; border: 1px solid #ffe0b2; }
+        .status-done { background: #e8f5e9; color: #2e7d32; border: 1px solid #c8e6c9; }
+        .location-tag { background: #e3f2fd; color: #0277bd; padding: 4px 8px; border-radius: 4px; font-weight: bold; border: 1px solid #bbdefb; }
+        .highlight-loc { background: #fff9c4 !important; color: #d32f2f !important; border: 2px solid #fbc02d !important; }
+        select option.occupied { color: #d32f2f; font-weight: bold; background-color: #f1f1f1; }
+        @media print { .no-print, .admin-panel, .query-panel, th:last-child, td:last-child { display: none !important; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🔐 密件公文管理系統</h1>
+            <div class="no-print">
+                <a href="/collect" target="_blank"><button style="background: var(--kmu-green); color: white;">🖥️ 開啟領取端</button></a>
+                <button onclick="window.print()" style="background: #455a64; color: white; margin-left: 10px;">🖨️ 列印報表</button>
+            </div>
+        </header>
+
+        <div class="admin-panel no-print">
+            <div class="section-title">✍️ 新增公文登錄</div>
+            <div class="flex-row">
+                <div class="input-box">
+                    <span class="label-text">收文號</span>
+                    <input type="text" id="doc_id" maxlength="10" placeholder="10碼文號">
+                </div>
+                <div class="input-box">
+                    <span class="label-text">承辦人</span>
+                    <input type="text" id="assignee" placeholder="姓名" onblur="autoFetchJobNumber()">
+                </div>
+                <div class="input-box">
+                    <span class="label-text">職號</span>
+                    <input type="text" id="job_number" placeholder="自動帶出職號">
+                </div>
+                <div class="input-box">
+                    <span class="label-text">放置位置</span>
+                    <select id="storage_location">
+                        <option value="" selected disabled>請選擇位置</option>
+                        <option value="櫃一">櫃一</option>
+                        <option value="櫃二">櫃二</option>
+                        <option value="櫃三">櫃三</option>
+                        <option value="櫃四">櫃四</option>
+                        <option value="櫃五">櫃五</option>
+                    </select>
+                </div>
+                <button class="btn-add" onclick="submitDoc()">➕ 確認登錄</button>
+            </div>
+        </div>
+
+        <div class="query-panel no-print">
+            <div class="section-title">🔍 快速查詢 (文號/職號/姓名)</div>
+            <div class="flex-row">
+                <div class="input-box" style="flex: 1;">
+                    <span class="label-text">關鍵字搜尋</span>
+                    <input type="text" id="search_keyword" placeholder="輸入關鍵字..." onkeyup="if(event.keyCode===13) refreshList()">
+                </div>
+                <div class="input-box">
+                    <span class="label-text">日期區間</span>
+                    <div style="display: flex; align-items: center; gap: 5px;">
+                        <input type="date" id="start_date" style="font-size: 14px;"> 
+                        至 
+                        <input type="date" id="end_date" style="font-size: 14px;">
+                    </div>
+                </div>
+                <div class="input-box">
+                    <span class="label-text">狀態篩選</span>
+                    <div style="display: flex; gap: 5px;">
+                        <button class="btn-status active" id="filter-all" onclick="filterStatus('all', this)">全部</button>
+                        <button class="btn-status" id="filter-wait" onclick="filterStatus('wait', this)">待簽收</button>
+                        <button class="btn-status" id="filter-done" onclick="filterStatus('done', this)">已領取</button>
+                    </div>
+                </div>
+                <button class="btn-query" onclick="refreshList()">🔍 搜尋</button>
+                <button class="btn-clear" onclick="clearSearch()">🔄 重置</button>
+            </div>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>收文號</th>
+                    <th>放置位置</th>
+                    <th>承辦人 (職號)</th>
+                    <th>登錄時間</th>
+                    <th>狀態 (點擊修正)</th>
+                    <th>領取時間</th>
+                    <th class="no-print">操作</th>
+                </tr>
+            </thead>
+            <tbody id="listBody"></tbody>
+        </table>
+        <div id="timer" class="no-print" style="font-size: 12px; color: #666; margin-top: 10px; text-align: right;"></div>
+    </div>
+
+    <script>
+        let currentFilter = 'all';
+        let latestData = [];
+
+        async function autoFetchJobNumber() {
+            const name = document.getElementById('assignee').value.trim();
+            if (!name) return;
+            
+            try {
+                const res = await fetch(`/api/get_job_number/${encodeURIComponent(name)}`);
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.job_number) document.getElementById('job_number').value = data.job_number;
+                }
+            } catch (e) { console.error("無法自動帶出職號", e); }
+            
+            document.getElementById('search_keyword').value = name;
+            filterStatus('wait', document.getElementById('filter-wait'));
+            highlightSuggestedLocation(name);
+        }
+
+        function highlightSuggestedLocation(assigneeName) {
+            const select = document.getElementById('storage_location');
+            const options = select.options;
+            // 清除之前的建議樣式
+            for (let i = 1; i < options.length; i++) {
+                options[i].text = options[i].text.split(' ✨')[0];
+                options[i].style.backgroundColor = "";
+            }
+
+            if (!assigneeName) return;
+
+            let suggestedLocs = latestData.filter(d => d.assignee === assigneeName && d.is_collected === 0).map(d => d.storage_location);
+
+            for (let i = 1; i < options.length; i++) {
+                let baseValue = options[i].value;
+                if (suggestedLocs.includes(baseValue)) {
+                    if (!options[i].text.includes("✨")) options[i].text += " ✨(建議此處)";
+                    options[i].style.backgroundColor = "#fff9c4";
+                }
+            }
+        }
+
+        function updateStorageDropdownMarkers(allData) {
+            latestData = allData;
+            const occupied = new Set(allData.filter(d => d.is_collected === 0).map(d => d.storage_location));
+            const select = document.getElementById('storage_location');
+            for (let i = 1; i < select.options.length; i++) {
+                let opt = select.options[i];
+                let baseName = opt.value;
+                let text = baseName;
+                if (occupied.has(baseName)) {
+                    text += " (⚠️ 有公文)";
+                    opt.classList.add('occupied');
+                } else {
+                    opt.classList.remove('occupied');
+                }
+                opt.text = text;
+            }
+        }
+
+        async function refreshList() {
+            const start = document.getElementById('start_date').value;
+            const end = document.getElementById('end_date').value;
+            const keyword = document.getElementById('search_keyword').value.trim().toLowerCase();
+            try {
+                const res = await fetch('/api/doc_list');
+                let allData = await res.json();
+                updateStorageDropdownMarkers(allData);
+                let data = allData.filter(d => {
+                    let matchStatus = currentFilter === 'all' || (currentFilter === 'wait' && d.is_collected === 0) || (currentFilter === 'done' && d.is_collected === 1);
+                    let matchDate = (!start || d.login_time >= start) && (!end || d.login_time <= end + " 23:59:59");
+                    let matchKey = !keyword || d.doc_id.toLowerCase().includes(keyword) || d.job_number.toLowerCase().includes(keyword) || d.assignee.toLowerCase().includes(keyword);
+                    return matchStatus && matchDate && matchKey;
+                });
+                document.getElementById('listBody').innerHTML = data.map(d => `
+                    <tr>
+                        <td><strong>${d.doc_id}</strong></td>
+                        <td><span class="location-tag ${d.is_collected === 0 ? 'highlight-loc' : ''}">${d.storage_location || '未標註'}</span></td>
+                        <td>${d.assignee} (${d.job_number})</td>
+                        <td>${d.login_time}</td>
+                        <td><span class="status-badge ${d.is_collected ? 'status-done' : 'status-wait'}" onclick="toggleStatus('${d.doc_id}', ${d.is_collected})">${d.is_collected ? '✅ 已領取' : '⏳ 待簽收'}</span></td>
+                        <td style="color:var(--kmu-green); font-weight:bold;">${d.collection_time || '--'}</td>
+                        <td class="no-print"><button onclick="deleteDoc('${d.doc_id}')" style="color:red; background:none; border:1px solid #ccc; padding: 5px 10px;">刪除</button></td>
+                    </tr>`).join('');
+                
+                const nameInput = document.getElementById('assignee').value.trim();
+                if (nameInput) highlightSuggestedLocation(nameInput);
+            } catch(e) { console.error("Update failed", e); }
+        }
+
+        async function submitDoc() {
+            const doc_id = document.getElementById('doc_id').value.trim();
+            const job_number = document.getElementById('job_number').value.trim();
+            const assignee = document.getElementById('assignee').value.trim();
+            const storage_location = document.getElementById('storage_location').value;
+            
+            if (doc_id.length !== 10 || !job_number || !assignee || !storage_location) return alert("請填寫完整資訊");
+            
+            const res = await fetch('/api/add_doc', { 
+                method: 'POST', 
+                headers: {'Content-Type': 'application/json'}, 
+                body: JSON.stringify({doc_id, job_number, assignee, storage_location}) 
+            });
+            
+            if (res.ok) {
+                // --- 成功後清除欄位並重置狀態 ---
+                document.getElementById('doc_id').value = '';
+                document.getElementById('job_number').value = '';
+                document.getElementById('assignee').value = '';
+                document.getElementById('storage_location').value = ''; 
+                
+                // 重置下拉選單的建議標記樣式
+                highlightSuggestedLocation(''); 
+                
+                // 重置快速查詢條件
+                clearSearch(); 
+                
+                // 自動聚焦回文號欄位
+                document.getElementById('doc_id').focus(); 
+                
+                refreshList();
+            } else {
+                const err = await res.json();
+                alert(err.message);
+            }
+        }
+
+        async function toggleStatus(id, currentStatus) {
+            const label = currentStatus ? "待簽收 (恢復為未領取)" : "已領取";
+            if(confirm(`確定要將此公文狀態修正為「${label}」嗎？`)) {
+                const res = await fetch(`/api/toggle_doc/${id}`, {method:'POST'});
+                if(res.ok) refreshList(); else alert("修正失敗 (404)");
+            }
+        }
+
+        async function deleteDoc(id) { if(confirm("確定刪除此紀錄？")) { await fetch(`/api/delete_doc/${id}`, {method:'DELETE'}); refreshList(); } }
+        
+        function filterStatus(s, b) { 
+            currentFilter = s; 
+            document.querySelectorAll('.btn-status').forEach(x => x.classList.remove('active')); 
+            if(b) b.classList.add('active'); 
+            refreshList(); 
+        }
+
+        function clearSearch() { 
+            document.getElementById('search_keyword').value = ''; 
+            document.getElementById('start_date').value = ''; 
+            document.getElementById('end_date').value = ''; 
+            filterStatus('all', document.getElementById('filter-all')); 
+        }
+
+        refreshList();
+        setInterval(() => { refreshList(); }, 20000);
+    </script>
+</body>
+</html>

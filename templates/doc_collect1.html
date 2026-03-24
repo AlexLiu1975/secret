@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>🔓 密件領取系統</title>
+    <style>
+        body { font-family: "Microsoft JhengHei", sans-serif; background: #1a1a1a; color: white; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .card { background: white; color: #333; padding: 40px; border-radius: 20px; text-align: center; width: 900px; box-shadow: 0 10px 40px rgba(0,0,0,0.5); }
+        h1 { font-size: 36px; color: #2e7d32; margin-bottom: 10px; }
+        input { width: 80%; padding: 15px; font-size: 30px; text-align: center; margin: 20px 0; border: 2px solid #ccc; border-radius: 10px; }
+        
+        .result { display: none; background: #f1f8e9; padding: 25px; border-radius: 15px; margin-top: 20px; border: 2px solid #c8e6c9; }
+        .success-header { font-size: 32px; font-weight: bold; color: #1b5e20; margin-bottom: 5px; }
+        .success-count { font-size: 24px; color: #2e7d32; margin-bottom: 5px; font-weight: bold; }
+        
+        /* 倒數計時樣式 */
+        .countdown-timer { font-size: 18px; color: #666; margin-bottom: 15px; font-weight: bold; }
+        /* 新增：放大且為紅色的秒數樣式 */
+        .countdown-seconds { font-size: 36px; color: #d32f2f; font-weight: bold; }
+        
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { border: 1px solid #ddd; padding: 15px; font-size: 22px; text-align: center; }
+        th { background: #455a64; color: white; }
+        
+        .loc { color: #d32f2f; font-weight: bold; background: #fff9c4; padding: 5px 12px; border-radius: 5px; border: 1px solid #fbc02d; }
+        .time-text { font-size: 18px; color: #666; }
+    </style>
+</head>
+<body onclick="document.getElementById('c').focus()">
+    <div class="card">
+        <h1>📑 請掃描識別證</h1>
+        <input type="text" id="c" autofocus autocomplete="off" placeholder="等待掃描...">
+        
+        <div id="m" style="font-size:24px; margin:10px; color: #ff5252;"></div>
+        
+        <div id="r" class="result">
+            <div id="u" class="success-header"></div>
+            <div id="countInfo" class="success-count"></div>
+            <div id="countdown" class="countdown-timer"></div>
+            
+            <table>
+                <thead>
+                    <tr>
+                        <th>收文號</th>
+                        <th>領取位置</th>
+                        <th>領取時間</th>
+                    </tr>
+                </thead>
+                <tbody id="b"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        const inputField = document.getElementById('c');
+        let timerInterval; // 用於儲存計時器
+        
+        inputField.addEventListener('keypress', async (e) => {
+            if (e.key === 'Enter') {
+                const jobNum = inputField.value.trim();
+                inputField.value = '';
+                
+                if (!jobNum) return;
+
+                try {
+                    const res = await fetch('/api/collect_doc/' + jobNum, { method: 'POST' });
+                    const data = await res.json();
+                    
+                    const msgArea = document.getElementById('m');
+                    const resultArea = document.getElementById('r');
+                    const countdownArea = document.getElementById('countdown');
+
+                    if (res.ok) {
+                        msgArea.innerHTML = "";
+                        resultArea.style.display = 'block';
+                        
+                        // 設定顯示內容：承辦人 [姓名] [職號]
+                        document.getElementById('u').innerText = `✅ 承辦人 ${data.name} [${jobNum}]`;
+                        
+                        // 設定顯示內容：共 [件數] 件領取成功
+                        document.getElementById('countInfo').innerText = `共 [${data.docs.length}] 件領取成功`;
+                        
+                        // 填入表格：收文號、領取位置、領取時間
+                        document.getElementById('b').innerHTML = data.docs.map(d => `
+                            <tr>
+                                <td><strong>${d.doc_id}</strong></td>
+                                <td><span class="loc">${d.storage_location}</span></td>
+                                <td class="time-text">${data.time}</td>
+                            </tr>
+                        `).join('');
+                        
+                        // --- 倒數 10 秒邏輯 ---
+                        let timeLeft = 10;
+                        clearInterval(timerInterval); // 清除可能存在的舊計時器
+                        
+                        // 初始化顯示，並將秒數包在 span 內以應用新樣式
+                        countdownArea.innerHTML = `此畫面將在 <span class="countdown-seconds">${timeLeft}</span> 秒後自動關閉`;
+                        
+                        timerInterval = setInterval(() => {
+                            timeLeft -= 1;
+                            if (timeLeft <= 0) {
+                                clearInterval(timerInterval);
+                                resultArea.style.display = 'none'; // 隱藏結果
+                            } else {
+                                // 更新顯示，將秒數包在 span 內以應用新樣式
+                                countdownArea.innerHTML = `此畫面將在 <span class="countdown-seconds">${timeLeft}</span> 秒後自動關閉`;
+                            }
+                        }, 1000); // 每秒執行一次
+                        
+                    } else {
+                        msgArea.innerText = `❌ 職號 [${jobNum}] 無待領公文`;
+                        resultArea.style.display = 'none';
+                        clearInterval(timerInterval);
+                        setTimeout(() => { msgArea.innerText = ""; }, 5000);
+                    }
+                } catch (err) {
+                    document.getElementById('m').innerText = "❌ 伺服器連線失敗";
+                }
+            }
+        });
+    </script>
+</body>
+</html>
